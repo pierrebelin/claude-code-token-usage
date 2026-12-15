@@ -29,3 +29,5 @@ def _load(name: str, filename: str):
 cc_usage = _load("cc_usage", "cc-usage.py")
 codex_usage = _load("codex_usage", "codex-usage.py")
 usage_dashboard = _load("usage_dashboard", "usage-dashboard.py")
+otel_sink = _load("otel_sink", "otel-sink.py")
+token_report = _load("token_report", "token-report.py")

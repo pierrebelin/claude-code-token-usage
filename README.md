@@ -255,6 +255,10 @@ number you can still act on while the session is running.
 | `--filter-sessions <text>` / `--filter-turns <text>` | text filters |
 | `--sessions-max N` | detailed sessions (default 5, max 60) |
 
+One project per session, subagent type, skill and workflow run, with Claude Code's own
+`cost_usd` beside the computed cost when its OpenTelemetry events reach a local receiver:
+`src/token-report.py` and `src/otel-sink.py`, see [docs/otel.md](docs/otel.md).
+
 ## How reliable the figures are
 
 **Internal counter (`cost-state`)**, written by Claude Code into recent transcripts, is

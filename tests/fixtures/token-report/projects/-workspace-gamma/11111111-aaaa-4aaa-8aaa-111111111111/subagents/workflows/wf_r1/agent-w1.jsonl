@@ -1,0 +1,1 @@
+{"type": "assistant", "sessionId": "11111111-aaaa-4aaa-8aaa-111111111111", "timestamp": "2026-12-14T09:20:00Z", "requestId": "req_4", "message": {"id": "msg_4", "model": "claude-sonnet-5", "role": "assistant", "content": [{"type": "text", "text": "<omitted>"}], "usage": {"input_tokens": 250, "output_tokens": 0}}}
