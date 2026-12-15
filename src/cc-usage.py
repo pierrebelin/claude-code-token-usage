@@ -28,6 +28,7 @@ from session_grade import (GRADE_WEIGHTS, grade_for, grade_session, grade_weight
                            is_junk)
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
+AGENT_GLOB = "agent-*.jsonl"
 CACHE_PATH = Path.home() / ".cache" / "cc-usage" / "litellm-prices.json"
 PRICES_URL = (
     "https://raw.githubusercontent.com/BerriAI/litellm/main/"
@@ -361,12 +362,16 @@ def all_transcripts():
     """Every transcript, session files and subagent files alike.
 
     Yields (path, project_dir, is_subagent). A subagent file sits two levels
-    deeper, so its project folder is not `path.parent`.
+    deeper, so its project folder is not `path.parent`; an agent of a workflow
+    run sits two levels deeper still, next to the run's `journal.jsonl`, which
+    is not a transcript.
     """
     for path in sorted(PROJECTS_DIR.glob("*/*.jsonl")):
         yield path, path.parent.name, False
     for path in sorted(PROJECTS_DIR.glob("*/*/subagents/*.jsonl")):
         yield path, path.parents[2].name, True
+    for path in sorted(PROJECTS_DIR.glob(f"*/*/subagents/workflows/*/{AGENT_GLOB}")):
+        yield path, path.parents[4].name, True
 
 
 def iter_messages(since: datetime | None, skip_paths: set | None = None):
@@ -506,7 +511,8 @@ def subagent_dir(transcript: Path) -> Path:
     """Claude Code writes each subagent to its own transcript, one level down.
 
     `<project>/<session>.jsonl` has its subagents in
-    `<project>/<session>/subagents/agent-<agentId>.jsonl`. They never show up in
+    `<project>/<session>/subagents/agent-<agentId>.jsonl`, and the agents of its
+    workflow runs in `subagents/workflows/wf_<id>/agent-<agentId>.jsonl`. They never show up in
     the parent file, so a scan that only globs `*/*.jsonl` misses them entirely
     \u2014 and on a fan-out session they can outweigh the main chain.
     """
@@ -514,7 +520,10 @@ def subagent_dir(transcript: Path) -> Path:
 
 
 def parent_transcript(sub_path: Path) -> Path:
-    """The session transcript a subagent file belongs to."""
+    """The session transcript a subagent file belongs to, at any depth under `subagents/`."""
+    for folder in sub_path.parents:
+        if folder.name == "subagents":
+            return folder.parent.with_suffix(".jsonl")
     return sub_path.parents[1].with_suffix(".jsonl")
 
 
@@ -655,7 +664,7 @@ def read_session(path: Path, with_subagents: bool = True):
     if with_subagents:
         # A subagent runs its own context, outside the main chain: its turns are
         # kept apart from the attribution but belong to the session's total.
-        for sub_path in sorted(subagent_dir(path).glob("*.jsonl")):
+        for sub_path in sorted(subagent_dir(path).rglob(AGENT_GLOB)):
             agent_id = sub_path.stem.removeprefix("agent-")
             call = launched.get(agent_id, {})
             kind = ""
@@ -664,6 +673,12 @@ def read_session(path: Path, with_subagents: bool = True):
                 if spec and isinstance(spec[1], dict):
                     kind = spec[1].get("subagent_type") or ""
                     break
+            if not call and not kind:
+                # Launched by a workflow run, not by an Agent call of this session:
+                # only its metadata file names it.
+                described = _agent_meta(sub_path)
+                kind = described.get("agentType") or ""
+                call = {"description": described.get("description") or ""}
             label = call.get("description") or kind or agent_id[:8]
             sub_turns = read_agent_turns(sub_path, label)
             if not sub_turns:
@@ -678,6 +693,14 @@ def read_session(path: Path, with_subagents: bool = True):
                 "turns": sub_turns,
             })
     return ordered, results, prompts, compactions, meta
+
+
+def _agent_meta(sub_path: Path) -> dict:
+    try:
+        loaded = json.loads(sub_path.with_name(f"{sub_path.stem}.meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
 
 
 def read_agent_turns(path: Path, label: str) -> list[Turn]:

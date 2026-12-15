@@ -76,9 +76,10 @@ class ClaudeTranscriptTests(unittest.TestCase):
     WINDOW_START = datetime(2026, 8, 31, tzinfo=timezone.utc)
     REPORTED_COST = 1.2345
     # msg-1 is written twice, and one line is cut mid-record.
-    # Session transcripts first, then the subagent files one level down.
+    # Session transcripts first, then the subagent files one level down, then the
+    # agents of a workflow run; the run's journal.jsonl is not a transcript.
     BILLED_MODELS = ["claude-opus-5", "claude-opus-5", "claude-opus-5",
-                     "claude-sonnet-5", "claude-haiku-4-5-20251001"]
+                     "claude-sonnet-5", "claude-haiku-4-5-20251001", "claude-sonnet-5"]
 
     def setUp(self):
         patcher = patch.object(cc_usage, "PROJECTS_DIR", PROJECTS)
@@ -113,7 +114,7 @@ class ClaudeTranscriptTests(unittest.TestCase):
         turns, _results, prompts, compactions, meta = cc_usage.read_session(ALPHA)
 
         self.assertEqual([turn.mid for turn in turns],
-                         ["msg-1", "msg-2", "msg-3", "msg-agent-1"])
+                         ["msg-1", "msg-2", "msg-3", "msg-agent-1", "msg-workflow-1"])
         self.assertEqual(prompts, 1)
         self.assertEqual(compactions, 1)
         self.assertEqual(meta["compact_mids"], {"msg-3"})
@@ -135,6 +136,14 @@ class ClaudeTranscriptTests(unittest.TestCase):
         self.assertEqual(agent["label"], "map the repo")
         self.assertEqual(agent["type"], "explorer")
         self.assertEqual(agent["model"], "claude-haiku-4-5-20251001")
+
+    def test_a_workflow_agent_is_named_by_its_own_metadata(self):
+        # No Agent call in the session launched it: the workflow run did.
+        _turns, _results, _prompts, _compactions, meta = cc_usage.read_session(ALPHA)
+        agent = meta["agents"][1]
+
+        self.assertEqual((agent["id"], agent["label"], agent["type"]),
+                         ("w1", "RED C1", "workflow-subagent"))
 
     def test_reading_a_session_alone_leaves_its_subagents_out(self):
         turns, _results, _prompts, _compactions, meta = cc_usage.read_session(
